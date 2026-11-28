@@ -1,1 +1,4 @@
 *.zip
+
+# Asset bundles are built from Textures/ by create-release.yml
+GameData/**/*.unity3d
