@@ -9,8 +9,15 @@ on:
         required: true
 
 env:
+  KTU_VERSION: v1.0.44
+  SRC_ROOT: Textures
+  MOD_ROOT: OuterParallax
   VARIANT_MPE: GameData/OuterParallax/MPE
   VARIANT_OPM: GameData/OuterParallax/OPM
+  MANIFESTS: >-
+    Base:GameData/OuterParallax/KSPTextureLoader_OP_Base.cfg
+    MPE:GameData/OuterParallax/MPE/_Configs/KSPTextureLoader_OP_MPE.cfg
+    OPM:GameData/OuterParallax/OPM/_Configs/KSPTextureLoader_OP_OPM.cfg
 
 defaults:
   run:
@@ -31,6 +38,122 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.x'
+
+      # ---------------------------------------------------------------- bundles
+
+      - name: Cache ksp-texture-util
+        id: ktu-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ktu
+          key: ktu-${{ env.KTU_VERSION }}-linux-x64
+
+      - name: Install ksp-texture-util
+        if: steps.ktu-cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$KTU_VERSION" \
+            --repo Phantomical/KSPTextureLoader \
+            --pattern 'ksp-texture-util-linux-x64.zip' \
+            --dir "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/ksp-texture-util-linux-x64.zip" -d "$RUNNER_TEMP/ktu"
+
+      - name: Add ksp-texture-util to PATH
+        run: |
+          chmod +x "$RUNNER_TEMP/ktu/ksp-texture-util"
+          echo "$RUNNER_TEMP/ktu" >> "$GITHUB_PATH"
+
+      - name: Assert CLI shape
+        run: |
+          ksp-texture-util --help | grep -qE '^[[:space:]]+bundle\b' || {
+            echo "::error::ksp-texture-util $KTU_VERSION has no 'bundle' verb - CLI changed"
+            exit 1
+          }
+
+      - name: Read bundle list from manifests
+        run: |
+          list="$RUNNER_TEMP/bundles.tsv"
+          : > "$list"
+          for entry in $MANIFESTS; do
+            variant=${entry%%:*}
+            manifest=${entry#*:}
+            [ -f "$manifest" ] || { echo "::error::manifest $manifest not found"; exit 1; }
+            awk -v variant="$variant" -v file="$manifest" '
+              /AssetBundle/ { p = ""; b = "" }
+              match($0, /^[[:space:]]*prefix[[:space:]]*=[[:space:]]*/) {
+                p = substr($0, RLENGTH + 1); sub(/[[:space:]]+$/, "", p)
+              }
+              match($0, /^[[:space:]]*bundle[[:space:]]*=[[:space:]]*/) {
+                b = substr($0, RLENGTH + 1); sub(/[[:space:]]+$/, "", b)
+              }
+              /[}]/ {
+                if (p != "" && b != "") print variant "\t" p "\t" b
+                else if (p != "" || b != "") {
+                  printf "::error::%s: AssetBundle block missing prefix or bundle (prefix=%s bundle=%s)\n", file, p, b > "/dev/stderr"
+                  bad = 1
+                }
+                p = ""; b = ""
+              }
+              END { exit bad }
+            ' "$manifest" | while IFS=$'\t' read -r v prefix bundle; do
+              case "$prefix" in
+                "$MOD_ROOT"/*) ;;
+                *) echo "::error::$manifest: prefix $prefix is not under $MOD_ROOT/" >&2; exit 1 ;;
+              esac
+              printf '%s\t%s\t%s\t%s\n' "$v" "$prefix" "$SRC_ROOT/${prefix#"$MOD_ROOT"/}" "GameData/$bundle"
+            done >> "$list"
+            # shell: bash runs with -eo pipefail, so an awk or loop error fails the step here.
+          done
+          [ -s "$list" ] || { echo "::error::no AssetBundle entries found in any manifest"; exit 1; }
+          sed 's/\t/  |  /g' "$list"
+
+      - name: Build asset bundles
+        run: |
+          props=()
+          if [ -f texture-properties.yaml ]; then
+            props=(--properties texture-properties.yaml)
+          fi
+
+          while IFS=$'\t' read -r variant prefix src out; do
+            if [ ! -d "$src" ]; then
+              echo "::error::source directory $src (for prefix $prefix) does not exist"
+              exit 1
+            fi
+            mkdir -p "$(dirname "$out")"
+            echo "::group::$variant $(basename "$out")"
+            ksp-texture-util bundle "$src" \
+              --prefix "$prefix" \
+              "${props[@]}" \
+              -o "$out" </dev/null
+            echo "::endgroup::"
+          done < "$RUNNER_TEMP/bundles.tsv"
+
+      - name: Validate asset bundles
+        run: |
+          while IFS=$'\t' read -r variant prefix src out; do
+            ksp-texture-util dev validate "$out" "$src" --prefix "$prefix" </dev/null
+          done < "$RUNNER_TEMP/bundles.tsv"
+
+      - name: Verify bundles match the manifests
+        run: |
+          fail=0
+          cut -f4 "$RUNNER_TEMP/bundles.tsv" | sort -u > "$RUNNER_TEMP/declared.txt"
+          while read -r rel; do
+            if [ ! -s "$rel" ]; then
+              echo "::error::$rel is declared but missing or empty"; fail=1
+            else
+              printf '  ok  %-80s %s bytes\n' "$rel" "$(stat -c%s "$rel")"
+            fi
+          done < "$RUNNER_TEMP/declared.txt"
+          find GameData -iname '*.unity3d' | sort > "$RUNNER_TEMP/ondisk.txt"
+          while read -r rel; do
+            echo "::error::$rel is not declared in any manifest - remove it (git rm) or add an AssetBundle block"
+            fail=1
+          done < <(comm -13 "$RUNNER_TEMP/declared.txt" "$RUNNER_TEMP/ondisk.txt")
+          exit $fail
+
+      # ---------------------------------------------------------------- release
 
       - name: update-version
         id: version
@@ -63,7 +186,9 @@ jobs:
           git push --follow-tags origin HEAD:${{ github.ref_name }}
 
       - name: Stage MPE variant
-        run: rm -rf "$VARIANT_OPM"
+        run: |
+          mkdir -p "$RUNNER_TEMP/parked"
+          mv "$VARIANT_OPM" "$RUNNER_TEMP/parked/OPM"
 
       - name: assemble-release-MPE
         id: assemble-MPE
@@ -75,8 +200,8 @@ jobs:
 
       - name: Stage OPM variant
         run: |
-          git checkout -- "$VARIANT_OPM"
-          rm -rf "$VARIANT_MPE"
+          mv "$RUNNER_TEMP/parked/OPM" "$VARIANT_OPM"
+          mv "$VARIANT_MPE" "$RUNNER_TEMP/parked/MPE"
 
       - name: assemble-release-OPM
         id: assemble-OPM
@@ -87,7 +212,11 @@ jobs:
           output-file-name: OuterParallax-OPM_${{ env.VERSION_STRING }}
 
       - name: Restore worktree
-        run: git checkout -- "$VARIANT_MPE"
+        if: always()
+        run: |
+          [ -d "$RUNNER_TEMP/parked/MPE" ] && mv "$RUNNER_TEMP/parked/MPE" "$VARIANT_MPE"
+          [ -d "$RUNNER_TEMP/parked/OPM" ] && mv "$RUNNER_TEMP/parked/OPM" "$VARIANT_OPM"
+          true
 
       - name: Verify zip contents
         run: |
@@ -108,6 +237,17 @@ jobs:
             [ "$n_dds" -eq 0 ] || { echo "::error::$own zip contains loose .dds"; fail=1; }
             [ "$n_tpl" -eq 0 ] || { echo "::error::$own zip contains a .versiontemplate"; fail=1; }
             [ "$n_ver" -eq 1 ] || { echo "::error::$own zip missing OuterParallax.version"; fail=1; }
+
+            # Bundles: exactly Base + this variant's manifest entries, nothing else.
+            # Zip entries are <zip-name>/GameData/...; strip the top-level dir.
+            awk -F'\t' -v v="$own" '$1 == "Base" || $1 == v { print $4 }' \
+              "$RUNNER_TEMP/bundles.tsv" | sort -u > "$RUNNER_TEMP/want-$own.txt"
+            grep -i '\.unity3d$' <<< "$list" | sed 's#^[^/]*/##' | sort -u > "$RUNNER_TEMP/got-$own.txt" || true
+            echo "$own zip bundles:"; sed 's/^/  /' "$RUNNER_TEMP/got-$own.txt"
+            if ! diff -u "$RUNNER_TEMP/want-$own.txt" "$RUNNER_TEMP/got-$own.txt"; then
+              echo "::error::$own zip bundles differ from manifests (- missing, + unexpected)"
+              fail=1
+            fi
           done
           exit $fail
 
