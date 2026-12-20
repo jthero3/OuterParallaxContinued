@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Project status as of 2025-04-05: all OPM and MPE bodies have been updated to the Parallax Continued format, with full scatter support, terrain support, and ambient occlusion.
 
-## Unreleased
+## 0.7.2 - 2026-12-20
 
 ### Fixed
 
@@ -21,6 +21,7 @@ Project status as of 2025-04-05: all OPM and MPE bodies have been updated to the
 ### Removed
 
 - Removed prebuilt unity bundles.
+
 
 ## 0.7.1 - 2026-08-04
 
