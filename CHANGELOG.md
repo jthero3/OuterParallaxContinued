@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Project status as of 2025-04-05: all OPM and MPE bodies have been updated to the Parallax Continued format, with full scatter support, terrain support, and ambient occlusion.
 
+## Unreleased
+
+### Fixed
+
+- Fixed NoInfluence textures that were causing issues with KSPTL.
+
+### Updated
+
+- Updated pipeline to build bundles, instead of prebuilts
+
+### Removed
+
+- Removed Prebuilt unity bundles.
+
 ## 0.7.1 - 2026-08-04
 
 ### Changed
