@@ -175,16 +175,6 @@ jobs:
           echo "ok: $VERSION_STRING"
           cat "$v"
 
-      - name: Commit and tag
-        run: |
-          [ -n "$VERSION_STRING" ] || { echo "::error::VERSION_STRING is empty"; exit 1; }
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -A GameData/OuterParallax/OuterParallax.version
-          git commit --allow-empty -m "bump version to $VERSION_STRING"
-          git tag -f -a "$VERSION_STRING" -m "$VERSION_STRING"
-          git push --follow-tags origin HEAD:${{ github.ref_name }}
-
       - name: Stage MPE variant
         run: |
           mkdir -p "$RUNNER_TEMP/parked"
@@ -250,6 +240,16 @@ jobs:
             fi
           done
           exit $fail
+
+      - name: Commit and tag
+        run: |
+          [ -n "$VERSION_STRING" ] || { echo "::error::VERSION_STRING is empty"; exit 1; }
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A GameData/OuterParallax/OuterParallax.version
+          git commit --allow-empty -m "bump version to $VERSION_STRING"
+          git tag -f -a "$VERSION_STRING" -m "$VERSION_STRING"
+          git push --follow-tags origin HEAD:${{ github.ref_name }}
 
       - name: create-release
         env:
