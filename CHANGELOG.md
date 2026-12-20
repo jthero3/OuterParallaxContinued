@@ -12,14 +12,15 @@ Project status as of 2025-04-05: all OPM and MPE bodies have been updated to the
 ### Fixed
 
 - Fixed NoInfluence textures that were causing issues with KSPTL.
+- Fixed ksp.log error messages due to missing model textures.
 
 ### Updated
 
-- Updated pipeline to build bundles, instead of prebuilts
+- Updated pipeline to build bundles, instead of prebuilt bundles.
 
 ### Removed
 
-- Removed Prebuilt unity bundles.
+- Removed prebuilt unity bundles.
 
 ## 0.7.1 - 2026-08-04
 
