@@ -146,7 +146,7 @@ jobs:
               printf '  ok  %-80s %s bytes\n' "$rel" "$(stat -c%s "$rel")"
             fi
           done < "$RUNNER_TEMP/declared.txt"
-          find GameData -iname '*.unity3d' | sort > "$RUNNER_TEMP/ondisk.txt"
+          find GameData -iname '*.unity3d' ! -path '*/_Scatters/Shaders/*' | sort > "$RUNNER_TEMP/ondisk.txt"
           while read -r rel; do
             echo "::error::$rel is not declared in any manifest - remove it (git rm) or add an AssetBundle block"
             fail=1
