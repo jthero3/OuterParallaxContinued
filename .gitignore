@@ -1,7 +1,7 @@
 *.zip
+*.sh
 
 # Asset bundles are built from Textures/ by create-release.yml
-# GameData/**/*.unity3d
 GameData/OuterParallax/MPE/**/*.unity3d
 GameData/OuterParallax/OPM/**/*.unity3d
 GameData/OuterParallax/Textures/**/*.unity3d
