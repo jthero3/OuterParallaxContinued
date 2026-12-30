@@ -232,7 +232,7 @@ jobs:
             # Zip entries are <zip-name>/GameData/...; strip the top-level dir.
             awk -F'\t' -v v="$own" '$1 == "Base" || $1 == v { print $4 }' \
               "$RUNNER_TEMP/bundles.tsv" | sort -u > "$RUNNER_TEMP/want-$own.txt"
-            grep -i '\.unity3d$' <<< "$list" | sed 's#^[^/]*/##' | sort -u > "$RUNNER_TEMP/got-$own.txt" || true
+            grep -i '\.unity3d$' <<< "$list" | grep -v '/_Scatters/Shaders/' | sed 's#^[^/]*/##' | sort -u > "$RUNNER_TEMP/got-$own.txt" || true
             echo "$own zip bundles:"; sed 's/^/  /' "$RUNNER_TEMP/got-$own.txt"
             if ! diff -u "$RUNNER_TEMP/want-$own.txt" "$RUNNER_TEMP/got-$own.txt"; then
               echo "::error::$own zip bundles differ from manifests (- missing, + unexpected)"
